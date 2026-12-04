@@ -2912,9 +2912,23 @@
       return;
     }
     if (typeof Notification === "undefined") return;
-    if (Notification.permission === "granted") {
-      try { new Notification(title, { body: bodyText }); } catch (e) {}
+    if (Notification.permission === "granted") showSystemNotification(title, bodyText);
+  }
+
+  // Prefer the service worker's showNotification: it's the only form some
+  // browsers accept (e.g. Chrome on Android throws on `new Notification`),
+  // and clicking it can bring this tab back (see notificationclick in sw.js).
+  // Fall back to the plain constructor when no worker is active.
+  function showSystemNotification(title, bodyText) {
+    var opts = { body: bodyText, tag: "pinkmodoro", renotify: true };
+    function plain() {
+      try { new Notification(title, opts); } catch (e) {}
     }
+    if (!("serviceWorker" in navigator) || !navigator.serviceWorker.controller) return plain();
+    navigator.serviceWorker.getRegistration().then(function (reg) {
+      if (reg && reg.showNotification) return reg.showNotification(title, opts);
+      plain();
+    }).catch(plain);
   }
 
   // ---------- Timer loop ----------
@@ -3196,6 +3210,14 @@
     });
   });
 
+  if (settings.notifyOn && !nativeBridge &&
+      (typeof Notification === "undefined" || Notification.permission !== "granted")) {
+    settings.notifyOn = false;
+    saveSettings(settings);
+    var notifySubInit = document.getElementById("notifySub");
+    if (notifySubInit) notifySubInit.textContent = "알림 권한이 꺼져 있어서 알림을 껐어요. 다시 켜 주세요.";
+  }
+
   var switches = document.querySelectorAll(".switch input");
   switches.forEach(function (input) {
     var key = input.getAttribute("data-key");
@@ -3230,7 +3252,11 @@
             saveSettings(settings);
             notifySub.textContent = "알림 권한을 허용하지 않으면 켤 수 없어요.";
           } else {
-            notifySub.textContent = "세션이 끝나면 알려드려요";
+            // a test right away: if the OS itself blocks the browser's
+            // notifications (macOS System Settings), the user finds out now
+            // instead of at the end of a 50-minute session
+            showSystemNotification("알림이 켜졌어요", "세션이 끝나면 이렇게 알려드려요.");
+            notifySub.textContent = "테스트 알림을 보냈어요. 안 보이면 컴퓨터 설정에서 이 브라우저의 알림을 허용해 주세요.";
           }
         }).catch(function () {
           settings.notifyOn = false;
