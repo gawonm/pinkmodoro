@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "PinkmodoroWidget",
-    platforms: [.macOS(.v13)], // MenuBarExtra requires macOS 13+
+    platforms: [.macOS(.v13)], // pure AppKit; 13+ kept for the existing build setup
     targets: [
         .executableTarget(
             name: "PinkmodoroWidget",

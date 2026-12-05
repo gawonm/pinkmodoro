@@ -4,7 +4,7 @@ import AppKit
 /// arc for the time remaining in the current session - the same two-tone
 /// "shrinking time" idea as the page's own progress wedge/favicon. Used by
 /// AppDelegate to set NSStatusItem.button.image directly (see
-/// PinkmodoroWidgetApp.swift) rather than through a SwiftUI MenuBarExtra
+/// AppDelegate.swift) rather than through a SwiftUI MenuBarExtra
 /// label, which never reliably redrew for a changing image in this project.
 enum PinkmodoroIcon {
     static let roseQuartz = NSColor(calibratedRed: 0xc0 / 255.0, green: 0x7b / 255.0, blue: 0x82 / 255.0, alpha: 1)
