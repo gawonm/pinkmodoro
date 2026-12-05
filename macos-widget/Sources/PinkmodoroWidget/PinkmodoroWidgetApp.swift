@@ -27,6 +27,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem.button?.action = #selector(togglePopover(_:))
         statusItem.button?.target = self
+        statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
 
         popover = NSPopover()
         popover.behavior = .transient
@@ -54,9 +55,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // at least one Scene - with no WindowGroup, macOS can still show it
         // automatically as if it were the app's main window on launch. This
         // app has no real window (the popover above is its only UI), so
-        // close anything that shows up a moment after launch.
+        // close that window a moment after launch. Only titled windows are
+        // closed: the status item's own button lives in an internal,
+        // borderless NSStatusBarWindow that is also in NSApp.windows, and
+        // closing it leaves the menu bar icon visible but deaf to clicks.
         DispatchQueue.main.async {
-            NSApp.windows.forEach { $0.close() }
+            NSApp.windows
+                .filter { $0.styleMask.contains(.titled) && !($0 is NSPanel) }
+                .forEach { $0.close() }
         }
     }
 
@@ -73,6 +79,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if popover.isShown {
             popover.performClose(sender)
         } else {
+            // An .accessory app is never frontmost on its own; activate it
+            // first so the popover (and the WebView inside) can take focus.
+            NSApp.activate(ignoringOtherApps: true)
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             popover.contentViewController?.view.window?.makeKey()
         }
