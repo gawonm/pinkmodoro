@@ -9,8 +9,16 @@ cd "$(dirname "$0")"
 
 APP_NAME="PinkmodoroWidget"
 BUILD_DIR=".build/release"
-APP_DIR=".build/${APP_NAME}.app"
 BUNDLE_ID="com.pinkmodoro.widget"
+# Final location. ~/Applications is never synced by iCloud, unlike ~/Desktop
+# and ~/Documents, whose File Provider keeps re-adding Finder/sync xattrs that
+# make codesign fail with "resource fork, Finder information, or similar
+# detritus not allowed". Override with: INSTALL_DIR=/some/dir ./build-app.sh
+INSTALL_DIR="${INSTALL_DIR:-$HOME/Applications}"
+# Assemble and sign in a temp folder (also outside any synced folder), then copy.
+STAGE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/pinkmodoro-build.XXXXXX")"
+trap 'rm -rf "$STAGE_DIR"' EXIT
+APP_DIR="$STAGE_DIR/${APP_NAME}.app"
 
 echo "==> swift build -c release"
 swift build -c release
@@ -70,5 +78,19 @@ xattr -cr "$APP_DIR"
 echo "==> ad-hoc codesign (needed for notifications to work reliably)"
 codesign --force --deep --sign - "$APP_DIR"
 
-echo "==> done: $APP_DIR"
-echo "    open \"$APP_DIR\""
+codesign --verify "$APP_DIR"
+
+echo "==> installing to ${INSTALL_DIR}"
+mkdir -p "$INSTALL_DIR"
+FINAL_APP="$INSTALL_DIR/${APP_NAME}.app"
+rm -rf "$FINAL_APP"
+# --norsrc/--noextattr: don't carry resource forks or xattrs into the copy
+ditto --norsrc --noextattr "$APP_DIR" "$FINAL_APP"
+if ! codesign --verify "$FINAL_APP" 2>/dev/null; then
+  echo "    signature broke while copying (is ${INSTALL_DIR} synced by iCloud?) - re-signing in place"
+  xattr -cr "$FINAL_APP"
+  codesign --force --deep --sign - "$FINAL_APP"
+fi
+
+echo "==> done: $FINAL_APP"
+echo "    open \"$FINAL_APP\""
