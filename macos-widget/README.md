@@ -37,7 +37,8 @@ cd macos-widget
 ./build-app.sh
 ```
 
-- [ ] `.build/PinkmodoroWidget.app`이 생성되면 `open .build/PinkmodoroWidget.app`으로 실행하거나, Finder에서 더블클릭
+- [ ] 완성된 앱은 `~/Applications/PinkmodoroWidget.app`에 설치됩니다. `open ~/Applications/PinkmodoroWidget.app`으로 실행하거나, Finder에서 홈 폴더 → 응용 프로그램(Applications)에서 더블클릭
+- [ ] 저장소가 `~/Documents`나 `~/Desktop`(iCloud 동기화 폴더)에 있어도 괜찮아요. 서명은 임시 폴더에서 하고 결과만 `~/Applications`로 복사하므로, iCloud가 붙이는 파일 정보 때문에 `resource fork, Finder information, or similar detritus not allowed` 오류가 나지 않습니다. 다른 곳에 설치하려면 `INSTALL_DIR=/원하는/폴더 ./build-app.sh`
 - [ ] 이 스크립트는 `swift build -c release`로 빌드하고, `Info.plist`를 만들어 `.app` 번들로 묶고, 로컬 실행을 위해 ad-hoc 코드사이닝까지 자동으로 해줍니다
 - [ ] 다른 곳(Applications 폴더, 로그인 항목)에 옮겨서 평소에 써도 됩니다
 
