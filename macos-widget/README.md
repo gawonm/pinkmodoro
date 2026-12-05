@@ -59,17 +59,17 @@ cd macos-widget
 - [ ] **macOS → App** 선택 → Next
 - [ ] Product Name: `PinkmodoroWidget` (원하는 이름으로 변경 가능)
 - [ ] Interface: **SwiftUI**, Language: **Swift** 확인 후 Next → 저장 위치 지정 → Create
-- [ ] 프로젝트 설정(파란 아이콘) → **General** 탭 → **Minimum Deployments**를 **macOS 13.0** 이상으로 변경 (`MenuBarExtra`가 macOS 13부터 지원됨)
+- [ ] 프로젝트 설정(파란 아이콘) → **General** 탭 → **Minimum Deployments**를 **macOS 13.0** 이상으로 변경 
 
 ### 2. 코드 붙여넣기 (5분)
 
 - [ ] Xcode 왼쪽 파일 목록에서 자동 생성된 `ContentView.swift` 삭제 (Move to Trash)
 - [ ] 기본 앱 파일(`PinkmodoroWidgetApp.swift` 또는 프로젝트명과 같은 이름의 파일)도 삭제
 - [ ] `macos-widget/Sources/PinkmodoroWidget/`의 5개 `.swift` 파일을 Xcode 프로젝트로 드래그 앤 드롭 (Copy items if needed 체크)
-  - `PinkmodoroWidgetApp.swift`
+  - `main.swift` (앱 시작점 — `@main` 붙은 기본 파일이 남아 있으면 충돌하니 꼭 지우세요)
+  - `AppDelegate.swift`
+  - `WebContentViewController.swift`
   - `TimerBridge.swift`
-  - `PinkmodoroWebView.swift`
-  - `PinkmodoroPopoverView.swift`
   - `MenuBarLabelView.swift`
 
 ### 3. 앱 아이콘 넣기 (선택, 2분)
@@ -103,6 +103,7 @@ cd macos-widget
 ## 참고
 
 - **로그인 시 자동 실행**: 시스템 설정 → 일반 → 로그인 항목 → `+` 버튼으로 빌드된 `.app`을 추가하면 맥을 켤 때마다 자동 실행됩니다.
-- **다른 저장소 URL 사용**: `PinkmodoroPopoverView.swift`의 `siteURL`을 포크한 GitHub Pages 주소로 바꾸면 됩니다.
+- **사용법**: 메뉴바 아이콘 **왼쪽 클릭** → 타이머가 드롭다운으로 열림. **오른쪽 클릭**(또는 Control+클릭) → 창으로 열기 / 새로고침 / 브라우저에서 열기 / 종료.
+- **다른 저장소 URL 사용**: `WebContentViewController.swift`의 `siteURL`을 포크한 GitHub Pages 주소로 바꾸면 됩니다.
 - **메뉴바 라벨**: 타이머가 돌아가는 동안 `24:59 · 집중`처럼 남은 시간이 그대로 메뉴바 텍스트로 표시됩니다. 이건 웹페이지의 `document.title`을 실시간으로 읽어오는 것이라 별도 동기화 코드가 필요 없습니다.
 - **알림이 안 뜬다면**: 시스템 설정 → 알림 → 빌드한 앱 이름을 찾아 알림 허용이 켜져 있는지 확인하세요.
