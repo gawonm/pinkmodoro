@@ -936,6 +936,7 @@
     z-index: 1;
   }
   .link-btn:hover { color: var(--accent-strong); }
+  .notify-test-btn { font-size: 11.5px; margin-top: 4px; }
 
   /* ---------- Focus statistics ---------- */
   .stats-overlay {
@@ -1543,6 +1544,7 @@
           <div>
             <div class="row-label">브라우저 알림</div>
             <div class="row-sub" id="notifySub">세션이 끝나면 알려드려요</div>
+            <button class="link-btn notify-test-btn" id="notifyTestBtn" type="button" hidden>테스트 알림 보내기</button>
           </div>
           <label class="switch">
             <input type="checkbox" data-key="notifyOn" />
@@ -2834,7 +2836,9 @@
     renderSessionTrack();
     updateStatusSticker();
 
-    if (state.running) {
+    if (titleAlert) {
+      // a finished-session alert owns the tab title until the tab is seen
+    } else if (state.running) {
       document.title = formatTime(state.remaining) + " · " + PHASE_LABEL[state.phase];
     } else {
       document.title = "핑크모도로";
@@ -2915,20 +2919,86 @@
     if (Notification.permission === "granted") showSystemNotification(title, bodyText);
   }
 
+  // When a session ends in a background tab, flash the tab title so the
+  // end is visible in the tab strip / taskbar even when the OS swallows the
+  // notification (Do Not Disturb, Focus, or the browser not allowed in the
+  // OS's notification settings). Stops as soon as the tab is looked at.
+  var titleAlert = null;
+  var titleAlertTimer = null;
+  function startTitleAlert(text) {
+    if (!document.hidden) return;
+    stopTitleAlert();
+    titleAlert = text;
+    var on = true;
+    document.title = text;
+    titleAlertTimer = setInterval(function () {
+      on = !on;
+      document.title = on ? text : "핑크모도로";
+    }, 1000);
+  }
+  function stopTitleAlert() {
+    if (titleAlertTimer) clearInterval(titleAlertTimer);
+    titleAlertTimer = null;
+    if (titleAlert) {
+      titleAlert = null;
+      render();
+    }
+  }
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) stopTitleAlert();
+  });
+  window.addEventListener("focus", stopTitleAlert);
+
   // Prefer the service worker's showNotification: it's the only form some
   // browsers accept (e.g. Chrome on Android throws on `new Notification`),
   // and clicking it can bring this tab back (see notificationclick in sw.js).
   // Fall back to the plain constructor when no worker is active.
+  // Resolves to { ok, error } so the test button can say what happened.
   function showSystemNotification(title, bodyText) {
     var opts = { body: bodyText, tag: "pinkmodoro", renotify: true };
-    function plain() {
-      try { new Notification(title, opts); } catch (e) {}
+    function plain(prevErr) {
+      try {
+        var n = new Notification(title, opts);
+        return new Promise(function (resolve) {
+          var done = false;
+          function finish(r) { if (!done) { done = true; resolve(r); } }
+          n.onshow = function () { finish({ ok: true }); };
+          n.onerror = function () { finish({ ok: false, error: "브라우저가 알림 표시를 거부했어요" }); };
+          // some browsers never fire onshow; no error means it was handed off
+          setTimeout(function () { finish({ ok: true }); }, 1500);
+        });
+      } catch (e) {
+        return Promise.resolve({ ok: false, error: (prevErr || e && e.message || String(e)) });
+      }
     }
     if (!("serviceWorker" in navigator) || !navigator.serviceWorker.controller) return plain();
-    navigator.serviceWorker.getRegistration().then(function (reg) {
-      if (reg && reg.showNotification) return reg.showNotification(title, opts);
-      plain();
-    }).catch(plain);
+    return navigator.serviceWorker.getRegistration().then(function (reg) {
+      if (!reg || !reg.showNotification) return plain();
+      return reg.showNotification(title, opts).then(function () {
+        return { ok: true };
+      }, function (e) {
+        return plain(e && e.message);
+      });
+    }).catch(function (e) { return plain(e && e.message); });
+  }
+
+  // Where to look when the browser sent a notification but nothing appeared.
+  function osNotifyHelp() {
+    var ua = navigator.userAgent || "";
+    var browser = /Edg\//.test(ua) ? "Microsoft Edge" : /Whale\//.test(ua) ? "Whale" :
+      /Chrome\//.test(ua) ? "Google Chrome" : /Firefox\//.test(ua) ? "Firefox" :
+      /Safari\//.test(ua) ? "Safari" : "사용 중인 브라우저";
+    var standalone = window.matchMedia && window.matchMedia("(display-mode: standalone)").matches;
+    if (/Mac/.test(ua)) {
+      return "브라우저는 알림을 보냈어요. 안 보였다면 맥이 막고 있어요: 시스템 설정 → 알림 → " +
+        (standalone ? "'핑크모도로'와 " + browser : browser) +
+        " → 알림 허용을 켜고, 집중 모드(방해 금지)가 꺼져 있는지 확인해 주세요.";
+    }
+    if (/Windows/.test(ua)) {
+      return "브라우저는 알림을 보냈어요. 안 보였다면 윈도우가 막고 있어요: 설정 → 시스템 → 알림에서 " +
+        browser + "과 '알림 배너 표시'를 켜고, 방해 금지·집중 세션이 꺼져 있는지 확인해 주세요.";
+    }
+    return "브라우저는 알림을 보냈어요. 안 보였다면 기기의 알림 설정에서 " + browser + " 알림을 허용해 주세요.";
   }
 
   // ---------- Timer loop ----------
@@ -3010,10 +3080,12 @@
       renderSessionLog();
       clearTaskInput();
       notify("집중 세션 완료", "잘하셨어요! 이제 휴식할 시간이에요.");
+      startTitleAlert("⏰ 집중 끝! 쉬어요");
       celebrateTodayPill();
       announceGoalProgress();
     } else {
       notify("휴식 종료", "다시 집중할 준비가 되셨나요?");
+      startTitleAlert("⏰ 휴식 끝! 집중할 시간");
     }
     var next = nextPhase();
     var autoStart = next === "focus" ? settings.autoStartFocus : settings.autoStartBreak;
@@ -3218,6 +3290,27 @@
     if (notifySubInit) notifySubInit.textContent = "알림 권한이 꺼져 있어서 알림을 껐어요. 다시 켜 주세요.";
   }
 
+  var notifyTestBtn = document.getElementById("notifyTestBtn");
+  function updateNotifyTestBtn() {
+    notifyTestBtn.hidden = !(settings.notifyOn && !nativeBridge);
+  }
+  function sendTestNotification(title) {
+    var sub = document.getElementById("notifySub");
+    sub.textContent = "테스트 알림을 보내는 중…";
+    showSystemNotification(title, "세션이 끝나면 이렇게 알려드려요.").then(function (r) {
+      sub.textContent = r.ok ? osNotifyHelp() : "알림을 보내지 못했어요 (" + r.error + ")";
+    });
+    updateNotifyTestBtn();
+  }
+  notifyTestBtn.addEventListener("click", function () {
+    if (typeof Notification !== "undefined" && Notification.permission !== "granted") {
+      document.getElementById("notifySub").textContent = "알림 권한이 없어요. 스위치를 껐다 다시 켜서 허용해 주세요.";
+      return;
+    }
+    sendTestNotification("테스트 알림");
+  });
+  updateNotifyTestBtn();
+
   var switches = document.querySelectorAll(".switch input");
   switches.forEach(function (input) {
     var key = input.getAttribute("data-key");
@@ -3225,6 +3318,7 @@
     input.addEventListener("change", function () {
       settings[key] = input.checked;
       saveSettings(settings);
+      if (key === "notifyOn") setTimeout(updateNotifyTestBtn, 0);
       if (key === "notifyOn" && input.checked) {
         var notifySub = document.getElementById("notifySub");
         if (nativeBridge) {
@@ -3251,12 +3345,12 @@
             input.checked = false;
             saveSettings(settings);
             notifySub.textContent = "알림 권한을 허용하지 않으면 켤 수 없어요.";
+            updateNotifyTestBtn();
           } else {
             // a test right away: if the OS itself blocks the browser's
             // notifications (macOS System Settings), the user finds out now
             // instead of at the end of a 50-minute session
-            showSystemNotification("알림이 켜졌어요", "세션이 끝나면 이렇게 알려드려요.");
-            notifySub.textContent = "테스트 알림을 보냈어요. 안 보이면 컴퓨터 설정에서 이 브라우저의 알림을 허용해 주세요.";
+            sendTestNotification("알림이 켜졌어요");
           }
         }).catch(function () {
           settings.notifyOn = false;
@@ -3275,6 +3369,7 @@
     switches.forEach(function (input) {
       input.checked = !!settings[input.getAttribute("data-key")];
     });
+    updateNotifyTestBtn();
     setPhase("focus");
   });
 
